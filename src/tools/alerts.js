@@ -17,10 +17,11 @@ export function registerAlertTools(server) {
     catch (err) { return jsonResult({ success: false, error: err.message }, true); }
   });
 
-  server.tool('alert_delete', 'Delete all alerts or open context menu for deletion', {
+  server.tool('alert_delete', 'Delete all alerts or a specific alert by ID', {
     delete_all: z.coerce.boolean().optional().describe('Delete all alerts'),
-  }, async ({ delete_all }) => {
-    try { return jsonResult(await core.deleteAlerts({ delete_all })); }
+    alert_id: z.string().optional().describe('Alert ID to delete individually'),
+  }, async ({ delete_all, alert_id }) => {
+    try { return jsonResult(await core.deleteAlerts({ delete_all, alert_id })); }
     catch (err) { return jsonResult({ success: false, error: err.message }, true); }
   });
 }

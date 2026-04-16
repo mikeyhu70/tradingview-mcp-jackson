@@ -110,7 +110,28 @@ export async function list() {
   return { success: true, alert_count: result?.alerts?.length || 0, source: 'internal_api', alerts: result?.alerts || [], error: result?.error };
 }
 
-export async function deleteAlerts({ delete_all }) {
+export async function deleteAlerts({ delete_all, alert_id }) {
+  if (alert_id) {
+    // Use TradingView's pricealerts REST API to delete a specific alert
+    const result = await evaluateAsync(`
+      (function() {
+        return fetch('https://pricealerts.tradingview.com/delete_alert', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: ${JSON.stringify(String(alert_id))} })
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.s === 'ok') return { success: true, deleted_id: ${JSON.stringify(String(alert_id))} };
+          return { success: false, error: data.errmsg || 'Delete failed' };
+        })
+        .catch(function(e) { return { success: false, error: e.message }; });
+      })()
+    `);
+    return { success: result?.success || false, deleted_id: alert_id, source: 'rest_api', error: result?.error };
+  }
+
   if (delete_all) {
     const result = await evaluate(`
       (function() {
@@ -126,5 +147,5 @@ export async function deleteAlerts({ delete_all }) {
     `);
     return { success: true, note: 'Alert deletion requires manual confirmation in the context menu.', context_menu_opened: result?.context_menu_opened || false, source: 'dom_fallback' };
   }
-  throw new Error('Individual alert deletion not yet supported. Use delete_all: true.');
+  throw new Error('Must provide either alert_id or delete_all: true.');
 }
