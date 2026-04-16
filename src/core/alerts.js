@@ -1,75 +1,82 @@
 /**
  * Core alert logic.
  */
-import { evaluate, evaluateAsync, getClient } from '../connection.js';
+import { evaluate, evaluateAsync } from '../connection.js';
 
 export async function create({ condition, price, message }) {
-  const opened = await evaluate(`
+  // Use TradingView's pricealerts REST API directly — DOM dialog is unreliable
+  // because TradingView's internal store ignores React state / DOM value changes.
+  const result = await evaluateAsync(`
     (function() {
-      var btn = document.querySelector('[aria-label="Create Alert"]')
-        || document.querySelector('[data-name="alerts"]');
-      if (btn) { btn.click(); return true; }
-      return false;
+      // Get current chart symbol and resolution from TradingView internal API
+      var chartWidget = window.TradingViewApi._activeChartWidgetWV.value();
+      var symbolObj = chartWidget ? chartWidget.symbol() : null;
+      var resolution = chartWidget ? chartWidget.resolution() : '1';
+      var symbolStr = '';
+      if (symbolObj) {
+        try {
+          symbolStr = JSON.stringify({
+            adjustment: 'splits',
+            'currency-id': 'USD',
+            session: 'regular',
+            symbol: symbolObj
+          });
+        } catch(e) { symbolStr = symbolObj; }
+      }
+
+      var condType = 'cross';
+      if (${JSON.stringify(condition)} === 'greater_than') condType = 'crossing_above';
+      else if (${JSON.stringify(condition)} === 'less_than') condType = 'crossing_below';
+      else if (${JSON.stringify(condition)} === 'crossing') condType = 'cross';
+
+      var payload = {
+        symbol: '=' + symbolStr,
+        resolution: resolution,
+        message: ${JSON.stringify(message || '')} || (symbolObj + ' Crossing ' + ${JSON.stringify(String(price))}),
+        sound_file: null,
+        sound_duration: 0,
+        popup: false,
+        expiration: null,
+        auto_deactivate: true,
+        email: true,
+        sms_over_email: false,
+        mobile_push: true,
+        web_hook: null,
+        name: null,
+        conditions: [{
+          type: condType,
+          frequency: 'on_first_fire',
+          series: [{ type: 'barset' }, { type: 'value', value: ${JSON.stringify(Number(price))} }],
+          resolution: resolution
+        }],
+        active: true
+      };
+
+      payload.ignore_warnings = true;
+
+      return fetch('https://pricealerts.tradingview.com/create_alert?maintenance_unset_reason=initial_operated', {
+        method: 'POST',
+        credentials: 'include',
+        body: JSON.stringify({ payload: payload })
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.s === 'ok') return { success: true, alert_id: data.r?.alert_id, price: ${JSON.stringify(Number(price))}, condition: condType };
+        return { success: false, error: data.errmsg || 'Unknown error' };
+      })
+      .catch(function(e) { return { success: false, error: e.message }; });
     })()
   `);
 
-  if (!opened) {
-    const client = await getClient();
-    await client.Input.dispatchKeyEvent({ type: 'keyDown', modifiers: 1, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
-    await client.Input.dispatchKeyEvent({ type: 'keyUp', key: 'a', code: 'KeyA' });
-  }
-
-  await new Promise(r => setTimeout(r, 1000));
-
-  const priceSet = await evaluate(`
-    (function() {
-      var inputs = document.querySelectorAll('[class*="alert"] input[type="text"], [class*="alert"] input[type="number"]');
-      for (var i = 0; i < inputs.length; i++) {
-        var label = inputs[i].closest('[class*="row"]')?.querySelector('[class*="label"]');
-        if (label && /value|price/i.test(label.textContent)) {
-          var nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-          nativeSet.call(inputs[i], '${price}');
-          inputs[i].dispatchEvent(new Event('input', { bubbles: true }));
-          inputs[i].dispatchEvent(new Event('change', { bubbles: true }));
-          return true;
-        }
-      }
-      if (inputs.length > 0) {
-        var nativeSet = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-        nativeSet.call(inputs[0], '${price}');
-        inputs[0].dispatchEvent(new Event('input', { bubbles: true }));
-        return true;
-      }
-      return false;
-    })()
-  `);
-
-  if (message) {
-    await evaluate(`
-      (function() {
-        var textarea = document.querySelector('[class*="alert"] textarea')
-          || document.querySelector('textarea[placeholder*="message"]');
-        if (textarea) {
-          var nativeSet = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
-          nativeSet.call(textarea, ${JSON.stringify(message)});
-          textarea.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      })()
-    `);
-  }
-
-  await new Promise(r => setTimeout(r, 500));
-  const created = await evaluate(`
-    (function() {
-      var btns = document.querySelectorAll('button[data-name="submit"], button');
-      for (var i = 0; i < btns.length; i++) {
-        if (/^create$/i.test(btns[i].textContent.trim())) { btns[i].click(); return true; }
-      }
-      return false;
-    })()
-  `);
-
-  return { success: !!created, price, condition, message: message || '(none)', price_set: !!priceSet, source: 'dom_fallback' };
+  return {
+    success: result?.success || false,
+    price: Number(price),
+    condition,
+    message: message || '(none)',
+    alert_id: result?.alert_id,
+    source: 'rest_api',
+    error: result?.error
+  };
 }
 
 export async function list() {
