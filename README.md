@@ -152,6 +152,7 @@ Overall: Cautious session. BTC leading bearish, SOL the exception — watch for 
 
 ## What This Tool Does
 
+- **Scanner** — filter symbols by technical criteria (RSI, MACD, EMA, price, volume)
 - **Morning brief** — scan watchlist, read indicators, apply your rules, print session bias
 - **Pine Script development** — write, inject, compile, debug scripts with AI
 - **Chart navigation** — change symbols, timeframes, zoom to dates, add/remove indicators
@@ -172,6 +173,8 @@ Claude reads `CLAUDE.md` automatically when working in this project. It contains
 
 | You say... | Claude uses... |
 |------------|---------------|
+| "Scan for RSI oversold" | `scanner_quick_filter` with `filter_type: "rsi_oversold"` |
+| "Find MACD bullish crosses" | `scanner_run` with custom MACD criteria |
 | "Run my morning brief" | `morning_brief` → apply rules → `session_save` |
 | "What was my bias yesterday?" | `session_get` |
 | "What's on my chart?" | `chart_get_state` → `data_get_study_values` → `quote_get` |
@@ -184,7 +187,7 @@ Claude reads `CLAUDE.md` automatically when working in this project. It contains
 
 ---
 
-## Tool Reference (81 MCP tools)
+## Tool Reference (83 MCP tools)
 
 ### Morning Brief (new in this fork)
 
@@ -193,6 +196,25 @@ Claude reads `CLAUDE.md` automatically when working in this project. It contains
 | `morning_brief` | Scan watchlist, read indicators, return structured data for session bias. Reads `rules.json` automatically. |
 | `session_save` | Save the generated brief to `~/.tradingview-mcp/sessions/YYYY-MM-DD.json` |
 | `session_get` | Retrieve today's brief (or yesterday's if today not saved yet) |
+
+### Scanner (NEW)
+
+Filter symbols by technical criteria. Iterates through symbols, switches chart, reads indicators, returns matches.
+
+| Tool | What it does |
+|------|-------------|
+| `scanner_run` | Full custom scan with criteria object (RSI, MACD, EMA, Bollinger, price, volume, change %) |
+| `scanner_quick_filter` | Pre-built filters: `rsi_oversold`, `rsi_overbought`, `macd_bullish`, `macd_bearish`, `above_ema20`, `below_ema20`, `price_gainers`, `price_losers`, `volume_spike` |
+
+**Example `scanner_run` criteria:**
+```json
+{
+  "rsi": { "min": 30, "max": 50 },
+  "macd": { "bullish": true },
+  "ema": { "period": 20, "above_price": true },
+  "change_pct": { "min": 2 }
+}
+```
 
 ### Chart Reading
 
