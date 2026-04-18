@@ -42,6 +42,14 @@ export function registerDataTools(server) {
     catch (err) { return jsonResult({ success: false, error: err.message }, true); }
   });
 
+  server.tool('quote_get_remote', 'Get OHLC/quote for ANY ticker WITHOUT changing the chart symbol. Uses TradingView scanner REST API. Accepts bare tickers (AAPL) or EXCHANGE:SYMBOL (NASDAQ:AAPL, BINANCE:BTCUSDT).', {
+    symbol: z.string().describe('Ticker to quote. Bare symbol (e.g. "AAPL") is resolved across common US exchanges; for crypto/forex/non-US supply "EXCHANGE:SYMBOL".'),
+    market: z.string().optional().describe('Scanner market: "america" (default), "crypto", "forex", "coin", "canada", "uk", etc.'),
+  }, async ({ symbol, market }) => {
+    try { return jsonResult(await core.getQuoteRemote({ symbol, market })); }
+    catch (err) { return jsonResult({ success: false, error: err.message }, true); }
+  });
+
   server.tool('depth_get', 'Get order book / DOM (Depth of Market) data from the chart', {}, async () => {
     try { return jsonResult(await core.getDepth()); }
     catch (err) { return jsonResult({ success: false, error: err.message, hint: 'Open the DOM panel in TradingView before using this tool.' }, true); }

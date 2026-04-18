@@ -242,6 +242,88 @@ export async function getEquity() {
   return { success: true, data_points: equity?.data?.length || 0, source: equity?.source, data: equity?.data || [], equity_summary: equity?.equity_summary, note: equity?.note, error: equity?.error };
 }
 
+/**
+ * Fetch OHLCV/quote for an arbitrary ticker WITHOUT touching the chart.
+ * Uses TradingView's public scanner REST API (same endpoint as the scanner tools).
+ *
+ * @param {object} opts
+ * @param {string} opts.symbol   - "AAPL" or "NASDAQ:AAPL". Bare tickers are resolved
+ *                                 by probing common US exchanges in a single request.
+ * @param {string} [opts.market] - Scanner market ("america" default, "crypto", "forex", "coin", ...)
+ * @returns {Promise<object>} { success, symbol, exchange, last, open, high, low, close,
+ *                              volume, change, change_abs, description, type, source }
+ */
+export async function getQuoteRemote({ symbol, market = 'america' } = {}) {
+  if (!symbol || typeof symbol !== 'string') {
+    throw new Error('symbol is required (e.g. "AAPL" or "NASDAQ:AAPL")');
+  }
+
+  const SCANNER_URL = `https://scanner.tradingview.com/${market}/scan`;
+  const COLUMNS = [
+    'name', 'exchange', 'description', 'type',
+    'open', 'high', 'low', 'close',
+    'volume', 'change', 'change_abs',
+  ];
+
+  // Candidate ticker list — if user gave "EX:SYM" use as-is; otherwise probe
+  // common exchanges in a single scanner request.
+  const upper = symbol.toUpperCase();
+  const candidates = upper.includes(':')
+    ? [upper]
+    : ['NASDAQ', 'NYSE', 'AMEX', 'OTC', 'CBOE'].map(ex => `${ex}:${upper}`);
+
+  const body = {
+    columns: COLUMNS,
+    symbols: { tickers: candidates },
+    range: [0, candidates.length],
+  };
+
+  const res = await fetch(SCANNER_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error(`Scanner API ${res.status}: ${text.slice(0, 200)}`);
+  }
+
+  const json = await res.json();
+  const rows = json.data || [];
+  if (rows.length === 0) {
+    throw new Error(`No data for "${symbol}" on market "${market}". Try "EXCHANGE:SYMBOL" form.`);
+  }
+
+  // Pick the first row that actually has a close price
+  const hit = rows.find(r => Array.isArray(r.d) && r.d[7] != null) || rows[0];
+  const row = { symbol: hit.s };
+  COLUMNS.forEach((col, i) => { row[col] = hit.d[i]; });
+
+  return {
+    success: true,
+    symbol: hit.s,
+    exchange: row.exchange,
+    name: row.name,
+    description: row.description,
+    type: row.type,
+    open: row.open,
+    high: row.high,
+    low: row.low,
+    close: row.close,
+    last: row.close,
+    volume: row.volume,
+    change: row.change,
+    change_abs: row.change_abs,
+    market,
+    source: 'scanner_rest',
+    timestamp: new Date().toISOString(),
+  };
+}
+
 export async function getQuote({ symbol } = {}) {
   const data = await evaluate(`
     (function() {

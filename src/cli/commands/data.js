@@ -6,6 +6,17 @@ register('quote', {
   handler: (opts, positionals) => core.getQuote({ symbol: positionals[0] }),
 });
 
+register('quote-remote', {
+  description: 'Get OHLC for any ticker without changing the chart symbol (scanner REST API)',
+  options: {
+    market: { type: 'string', short: 'm', description: 'Scanner market (default: america)' },
+  },
+  handler: (opts, positionals) => {
+    if (!positionals[0]) throw new Error('Symbol required. Usage: tv quote-remote AAPL [--market america]');
+    return core.getQuoteRemote({ symbol: positionals[0], market: opts.market });
+  },
+});
+
 register('ohlcv', {
   description: 'Get OHLCV bar data',
   options: {
